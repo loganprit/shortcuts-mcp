@@ -58,8 +58,9 @@ COMMAND_SUFFIXES = ("command", "commands")
 # Names that contain a sensitive part but only say how something is
 # authenticated, not the secret itself.
 NOT_SENSITIVE = frozenset({"wfsshauthenticationtype"})
-# "author" (WFArticleAuthor) contains "auth"; "authorization" must still match.
-_AUTHOR = re.compile(r"author(?!iz)")
+# "author" (WFArticleAuthor) contains "auth"; "authorization" and
+# "authorisation" must still match.
+_AUTHOR = re.compile(r"author(?!i[sz])")
 # Dictionary-like items store the name and the value as siblings, so the value's
 # own key ("WFValue") says nothing; the name decides.
 NAME_VALUE_PAIRS = (("WFKey", "WFValue"), ("WFDictionaryKey", "WFDictionaryValue"))
@@ -71,8 +72,9 @@ _ENCODED = re.compile(r"[0-9=+/]|.[A-Z]")
 # User info runs to the last "@" before the path, query or fragment, so a
 # password that contains "@" is hidden whole.
 _URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s?#]+@")
-# Query and fragment parameters, such as ?api_key= or #access_token=.
-_QUERY_PARAMETER = re.compile(r"([?&#;])([^=&#;\s]+)=([^&#;\s]*)")
+# Query, fragment and form-body parameters, such as ?api_key=,
+# #access_token= or a body that starts with client_secret=.
+_QUERY_PARAMETER = re.compile(r"(^|[?&#;])([^=&#;?/\s]+)=([^&#;\s]*)")
 
 
 def _normalized(name: str) -> str:

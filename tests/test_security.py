@@ -239,7 +239,15 @@ def test_app_intent_identity_and_descriptions_are_kept() -> None:
     "name",
     ["Script", "WFJavaScript", "WFSSHScript", "API Key", "X-Api-Key", "auth", "pwd"]
     + ["Bearer", "access_key", "sessionid", "signature", "key", "pin", "Passcode"]
-    + ["Authorization", "scriptText", "shellCommand", "WFCommand", "cmd", "sig"],
+    + [
+        "Authorization",
+        "Authorisation",
+        "scriptText",
+        "shellCommand",
+        "WFCommand",
+        "cmd",
+        "sig",
+    ],
 )
 def test_sensitive_names(name: str) -> None:
     assert is_sensitive_name(name)
@@ -280,6 +288,10 @@ def test_ordinary_names(name: str) -> None:
         ),
         ("Basic dXNlcjpwYXNzd29yZA==", f"Basic {REDACTED}"),
         ("Basic Calculator", "Basic Calculator"),
+        (
+            "client_secret=SECRETform&grant_type=client_credentials",
+            f"client_secret={REDACTED}&grant_type=client_credentials",
+        ),
         ("some basic information", "some basic information"),
         ("bearer abcdefghij", f"bearer {REDACTED}"),
         (
