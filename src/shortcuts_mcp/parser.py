@@ -5,6 +5,77 @@ from typing import cast
 
 from .models import ShortcutAction
 
+REDACTED = "[redacted]"
+
+# Substrings that mark a parameter key as sensitive, in any action. They cover
+# Run Shell Script, Run AppleScript and JavaScript bodies, Run Script Over SSH
+# passwords, Get Contents of URL headers, and third-party App Intents whose
+# parameter names can't be listed ahead of time.
+SENSITIVE_KEY_PARTS = (
+    "password",
+    "passwd",
+    "passphrase",
+    "secret",
+    "token",
+    "apikey",
+    "api_key",
+    "api-key",
+    "privatekey",
+    "private_key",
+    "credential",
+    "cookie",
+    "header",
+    "authorization",
+    "script",
+)
+# Whole keys that hold request bodies or keys without a telling substring.
+SENSITIVE_KEYS = frozenset({"wfsshkey", "wfjsonvalues", "wfformvalues"})
+
+
+def _is_sensitive_key(key: str) -> bool:
+    lowered = key.lower()
+    return lowered in SENSITIVE_KEYS or any(
+        part in lowered for part in SENSITIVE_KEY_PARTS
+    )
+
+
+def _item_key_text(value: object) -> str:
+    """The name of a Shortcuts dictionary item, stored as a plain or token string."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        inner = cast(dict[object, object], value).get("Value")
+        if isinstance(inner, dict):
+            text = cast(dict[object, object], inner).get("string")
+            if isinstance(text, str):
+                return text
+    return ""
+
+
+def redact_parameters(value: object) -> object:
+    """Replace sensitive values, at any depth, with REDACTED.
+
+    A value is sensitive when its key is, or when it is the WFValue of a
+    dictionary item whose WFKey names something sensitive (an "Authorization"
+    entry in a Dictionary action, for example).
+    """
+    if isinstance(value, dict):
+        mapping = {
+            str(key): item for key, item in cast(dict[object, object], value).items()
+        }
+        sensitive_item = "WFValue" in mapping and _is_sensitive_key(
+            _item_key_text(mapping.get("WFKey"))
+        )
+        return {
+            key: REDACTED
+            if _is_sensitive_key(key) or (sensitive_item and key == "WFValue")
+            else redact_parameters(item)
+            for key, item in mapping.items()
+        }
+    if isinstance(value, list):
+        return [redact_parameters(item) for item in cast(list[object], value)]
+    return value
+
 
 def _string_key_dict(value: dict[object, object]) -> dict[str, object]:
     return {str(key): item for key, item in value.items()}
@@ -14,6 +85,8 @@ def parse_actions(data: bytes) -> list[ShortcutAction]:
     """Parse a Shortcuts actions plist blob into structured actions.
 
     The ZDATA column stores actions as a list directly (not wrapped in a dict).
+    Sensitive parameter values are redacted, so no caller (the read tools, the
+    action search, or the library examples) sees passwords, headers or scripts.
     """
     try:
         plist: object = plistlib.loads(data)
@@ -45,11 +118,9 @@ def parse_actions(data: bytes) -> list[ShortcutAction]:
             continue
         raw_parameters = item.get("WFWorkflowActionParameters", {})
         parameters: dict[str, object] = {}
-        if isinstance(raw_parameters, dict):
-            parameters = {
-                str(key): value
-                for key, value in cast(dict[object, object], raw_parameters).items()
-            }
+        redacted = redact_parameters(raw_parameters)
+        if isinstance(redacted, dict):
+            parameters = cast(dict[str, object], redacted)
         actions.append(ShortcutAction(identifier=identifier, parameters=parameters))
     return actions
 
