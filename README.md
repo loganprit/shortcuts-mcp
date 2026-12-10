@@ -26,9 +26,17 @@ SHORTCUTS_LOG_LEVEL="INFO"
 SHORTCUTS_ALLOW="Lights *,Morning Routine"
 ```
 
-`run_shortcut` refuses every shortcut whose name doesn't match a pattern in `SHORTCUTS_ALLOW`. The value is a comma-separated list of case-sensitive `fnmatch` globs. Unset or empty, it allows nothing. A shortcut can do anything the Mac can, so allow only shortcuts you'd let any connected agent run with any input.
+`run_shortcut` refuses every shortcut whose name isn't in `SHORTCUTS_ALLOW`, a comma-separated list. Names match exactly and case-sensitively, except that `*` matches any run of characters. Unset or empty, it allows nothing, so setups that ran shortcuts before this setting existed must add it. A name that contains a comma can't be listed, and spaces around each entry are dropped.
 
-The read tools redact action parameters that can hold credentials or code: script bodies (shell, AppleScript, JavaScript, SSH), passwords, HTTP headers and request bodies, and any key or dictionary entry whose name mentions a password, secret, token, API key, cookie, credential or authorization. URLs and plain text actions are returned as stored, so keep secrets out of them.
+A shortcut can do anything the Mac can, so allow only shortcuts you'd let any connected agent run with any input. Allowing a shortcut also allows whatever it calls through Run Shortcut, and a `*` pattern allows shortcuts added later that happen to match.
+
+The read tools redact action parameters that can hold credentials or code:
+
+- script bodies (shell, AppleScript, JavaScript, SSH), SSH passwords and keys, HTTP headers and request bodies;
+- any parameter or dictionary entry whose name mentions a password, passcode, secret, token, API or access key, private key, credential, cookie, session, signature or auth, or is `key`, `pass`, `pin` or `command`;
+- bearer and basic credentials, URL user info and sensitive URL query parameters in any text.
+
+Other free text, such as a Text action that holds a bare API key, is returned as stored, so keep secrets in the Keychain or a file rather than in a shortcut.
 
 `run_shortcut` is annotated as destructive and open-world, and the other tools as read-only, so MCP clients that honour annotations can ask before running a shortcut.
 

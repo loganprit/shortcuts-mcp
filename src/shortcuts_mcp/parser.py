@@ -1,46 +1,98 @@
 from __future__ import annotations
 
 import plistlib
+import re
 from typing import cast
 
 from .models import ShortcutAction
 
 REDACTED = "[redacted]"
 
-# Substrings that mark a parameter key as sensitive, in any action. They cover
-# Run Shell Script, Run AppleScript and JavaScript bodies, Run Script Over SSH
-# passwords, Get Contents of URL headers, and third-party App Intents whose
-# parameter names can't be listed ahead of time.
-SENSITIVE_KEY_PARTS = (
+# A name is compared after lowercasing and dropping everything but letters and
+# digits, so "API Key", "api_key" and "X-Api-Key" all read as "apikey".
+#
+# Substrings that mark a name as sensitive in any action, including
+# third-party App Intents whose parameter names can't be listed ahead of time.
+SENSITIVE_NAME_PARTS = (
     "password",
     "passwd",
     "passphrase",
+    "passcode",
+    "pwd",
     "secret",
     "token",
     "apikey",
-    "api_key",
-    "api-key",
+    "accesskey",
     "privatekey",
-    "private_key",
     "credential",
     "cookie",
     "header",
-    "authorization",
-    "script",
+    "auth",
+    "bearer",
+    "session",
+    "signature",
+    "jwt",
 )
-# Whole keys that hold request bodies or keys without a telling substring.
-SENSITIVE_KEYS = frozenset({"wfsshkey", "wfjsonvalues", "wfformvalues"})
+# Whole names that are sensitive but too short or generic to match as parts:
+# request bodies, SSH keys, and dictionary entries such as "key" or "pin".
+SENSITIVE_NAMES = frozenset(
+    {
+        "key",
+        "pin",
+        "pass",
+        "command",
+        "commands",
+        "wfsshkey",
+        "wfjsonvalues",
+        "wfformvalues",
+    }
+)
+# Script bodies: Script (shell, AppleScript), WFJavaScript, WFSSHScript.
+# Matched as a suffix so AppIntentDescriptor and description are kept.
+SCRIPT_SUFFIX = "script"
+NOT_SCRIPTS = ("transcript",)
+# Dictionary-like items store the name and the value as siblings, so the value's
+# own key ("WFValue") says nothing; the name decides.
+NAME_VALUE_PAIRS = (("WFKey", "WFValue"), ("WFDictionaryKey", "WFDictionaryValue"))
+
+_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@")
+_QUERY_PARAMETER = re.compile(r"([?&])([^=&#\s]+)=([^&#\s]*)")
 
 
-def _is_sensitive_key(key: str) -> bool:
-    lowered = key.lower()
-    return lowered in SENSITIVE_KEYS or any(
-        part in lowered for part in SENSITIVE_KEY_PARTS
-    )
+def _normalized(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
-def _item_key_text(value: object) -> str:
-    """The name of a Shortcuts dictionary item, stored as a plain or token string."""
+def is_sensitive_name(name: str) -> bool:
+    """Whether a parameter key or dictionary entry name may label a secret."""
+    normal = _normalized(name)
+    if not normal:
+        return False
+    if normal in SENSITIVE_NAMES:
+        return True
+    if normal.endswith(SCRIPT_SUFFIX) and not normal.endswith(NOT_SCRIPTS):
+        return True
+    return any(part in normal for part in SENSITIVE_NAME_PARTS)
+
+
+def _redact_query_parameter(match: re.Match[str]) -> str:
+    separator, name, _ = match.groups()
+    if is_sensitive_name(name):
+        return f"{separator}{name}={REDACTED}"
+    return match.group(0)
+
+
+def redact_text(text: str) -> str:
+    """Redact secrets recognizable by shape in free text: bearer and basic
+    credentials, URL user info, and URL query parameters with sensitive names."""
+    text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
+    text = _URL_USERINFO.sub(lambda m: f"{m.group(1)}{REDACTED}@", text)
+    return _QUERY_PARAMETER.sub(_redact_query_parameter, text)
+
+
+def _item_name(value: object) -> str:
+    """The name of a dictionary item, stored as a plain or token string."""
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
@@ -53,27 +105,33 @@ def _item_key_text(value: object) -> str:
 
 
 def redact_parameters(value: object) -> object:
-    """Replace sensitive values, at any depth, with REDACTED.
+    """Return a copy of action parameters with secrets replaced by REDACTED.
 
-    A value is sensitive when its key is, or when it is the WFValue of a
-    dictionary item whose WFKey names something sensitive (an "Authorization"
-    entry in a Dictionary action, for example).
+    A value is replaced when its key is sensitive, or when it is the value half
+    of a dictionary item whose name is (an "Authorization" entry in a
+    Dictionary action, for example). Booleans are kept, since they can't hold
+    a secret. Remaining strings go through redact_text.
     """
     if isinstance(value, dict):
         mapping = {
             str(key): item for key, item in cast(dict[object, object], value).items()
         }
-        sensitive_item = "WFValue" in mapping and _is_sensitive_key(
-            _item_key_text(mapping.get("WFKey"))
-        )
+        hidden = {
+            value_key
+            for name_key, value_key in NAME_VALUE_PAIRS
+            if value_key in mapping
+            and is_sensitive_name(_item_name(mapping.get(name_key)))
+        }
         return {
             key: REDACTED
-            if _is_sensitive_key(key) or (sensitive_item and key == "WFValue")
+            if not isinstance(item, bool) and (key in hidden or is_sensitive_name(key))
             else redact_parameters(item)
             for key, item in mapping.items()
         }
     if isinstance(value, list):
         return [redact_parameters(item) for item in cast(list[object], value)]
+    if isinstance(value, str):
+        return redact_text(value)
     return value
 
 
@@ -85,7 +143,7 @@ def parse_actions(data: bytes) -> list[ShortcutAction]:
     """Parse a Shortcuts actions plist blob into structured actions.
 
     The ZDATA column stores actions as a list directly (not wrapped in a dict).
-    Sensitive parameter values are redacted, so no caller (the read tools, the
+    Parameters go through redact_parameters, so no caller (the read tools, the
     action search, or the library examples) sees passwords, headers or scripts.
     """
     try:

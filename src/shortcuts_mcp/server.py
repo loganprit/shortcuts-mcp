@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from fnmatch import fnmatchcase
+import re
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -36,9 +36,17 @@ RUNS_SHORTCUT = ToolAnnotations(
 )
 
 
+def _matches(name: str, pattern: str) -> bool:
+    """Exact, case-sensitive match, where only `*` is a wildcard."""
+    if "*" not in pattern:
+        return name == pattern
+    regex = ".*".join(re.escape(part) for part in pattern.split("*"))
+    return re.fullmatch(regex, name) is not None
+
+
 def is_runnable(name: str) -> bool:
     """Whether SHORTCUTS_ALLOW permits running the shortcut with this name."""
-    return any(fnmatchcase(name, pattern) for pattern in get_run_allowlist())
+    return any(_matches(name, pattern) for pattern in get_run_allowlist())
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -116,8 +124,8 @@ async def run_shortcut(
     """
     if not is_runnable(name):
         raise PermissionError(
-            f"Shortcut not allowed: {name}. "
-            "Add it to SHORTCUTS_ALLOW in the server's environment to run it."
+            f"Shortcut not allowed: {name}. Only shortcuts the user has allowed "
+            "can run; ask the user if this one should be."
         )
     timeout_value = timeout if timeout is not None else get_default_timeout()
     # Cast to JsonValue for the executor functions

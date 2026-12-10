@@ -27,8 +27,8 @@ def get_log_level() -> str:
 def get_run_allowlist() -> tuple[str, ...]:
     """Shortcut name patterns that run_shortcut may run, from SHORTCUTS_ALLOW.
 
-    Comma-separated fnmatch globs, matched case-sensitively. Unset or empty
-    allows nothing.
+    Comma-separated names, matched exactly and case-sensitively, where `*`
+    matches any run of characters. Unset or empty allows nothing.
     """
     value = os.environ.get("SHORTCUTS_ALLOW", "")
     return tuple(item.strip() for item in value.split(",") if item.strip())
