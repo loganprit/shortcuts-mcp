@@ -18,6 +18,7 @@ from shortcuts_mcp.parser import (
     action_search_blob,
     is_sensitive_name,
     parse_actions,
+    redact_text,
 )
 from shortcuts_mcp.types import JsonValue
 
@@ -237,7 +238,8 @@ def test_app_intent_identity_and_descriptions_are_kept() -> None:
 @pytest.mark.parametrize(
     "name",
     ["Script", "WFJavaScript", "WFSSHScript", "API Key", "X-Api-Key", "auth", "pwd"]
-    + ["Bearer", "access_key", "sessionid", "signature", "key", "pin", "Passcode"],
+    + ["Bearer", "access_key", "sessionid", "signature", "key", "pin", "Passcode"]
+    + ["Authorization", "scriptText", "shellCommand", "WFCommand", "cmd", "sig"],
 )
 def test_sensitive_names(name: str) -> None:
     assert is_sensitive_name(name)
@@ -246,10 +248,91 @@ def test_sensitive_names(name: str) -> None:
 @pytest.mark.parametrize(
     "name",
     ["AppIntentDescriptor", "description", "Subscription", "transcript", "WFKey"]
+    + ["Author", "WFArticleAuthor", "WFSSHAuthenticationType", "Commander"]
     + ["WFURL", "WFSSHHost", "WFSSHUser", "city", "WFDelayTime", "WFItemType"],
 )
 def test_ordinary_names(name: str) -> None:
     assert not is_sensitive_name(name)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "https://user:p@ss@host.example/x?q=1",
+            f"https://{REDACTED}@host.example/x?q=1",
+        ),
+        (
+            "https://host.example/?to=a@b.example",
+            "https://host.example/?to=a@b.example",
+        ),
+        (
+            "https://app.example/cb#access_token=SECRETfragment&state=1",
+            f"https://app.example/cb#access_token={REDACTED}&state=1",
+        ),
+        (
+            "https://blob.example/f?sv=2022&sig=SECRETsas",
+            f"https://blob.example/f?sv=2022&sig={REDACTED}",
+        ),
+        (
+            "https://api.example/?Api%5FKey=SECRETencoded",
+            f"https://api.example/?Api%5FKey={REDACTED}",
+        ),
+        ("Basic dXNlcjpwYXNzd29yZA==", f"Basic {REDACTED}"),
+        ("Basic Calculator", "Basic Calculator"),
+        ("some basic information", "some basic information"),
+        ("bearer abcdefghij", f"bearer {REDACTED}"),
+        (
+            "https://example.com?email=a@b.example",
+            "https://example.com?email=a@b.example",
+        ),
+        ("https://example.com/?page=2", "https://example.com/?page=2"),
+    ],
+)
+def test_redact_text(text: str, expected: str) -> None:
+    assert redact_text(text) == expected
+
+
+def test_byte_values_with_credentials_are_redacted() -> None:
+    blob = plistlib.dumps(
+        [
+            _action(
+                "com.example.app.Request",
+                payload=b"Authorization: Bearer SECRETbytes",
+                icon=b"\x89PNG\r\n",
+            )
+        ]
+    )
+    assert parse_actions(blob)[0].parameters == {
+        "payload": REDACTED,
+        "icon": b"\x89PNG\r\n",
+    }
+
+
+def test_redacted_token_strings_drop_variable_offsets() -> None:
+    url = {
+        "Value": {
+            "string": "https://api.example/?token=SECRETtoken&id=\ufffc",
+            "attachmentsByRange": {"{41, 1}": {"Type": "ExtensionInput"}},
+        },
+        "WFSerializationType": "WFTextTokenString",
+    }
+    kept = {
+        "Value": {
+            "string": "Hello \ufffc",
+            "attachmentsByRange": {"{6, 1}": {"Type": "ExtensionInput"}},
+        },
+        "WFSerializationType": "WFTextTokenString",
+    }
+    blob = plistlib.dumps(
+        [_action("is.workflow.actions.url", WFURLActionURL=url, WFComment=kept)]
+    )
+    parameters = parse_actions(blob)[0].parameters
+    assert parameters["WFURLActionURL"] == {
+        "Value": {"string": f"https://api.example/?token={REDACTED}&id=\ufffc"},
+        "WFSerializationType": "WFTextTokenString",
+    }
+    assert parameters["WFComment"] == kept
 
 
 def test_harmless_parameters_are_unchanged() -> None:

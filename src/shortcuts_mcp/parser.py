@@ -3,6 +3,7 @@ from __future__ import annotations
 import plistlib
 import re
 from typing import cast
+from urllib.parse import unquote
 
 from .models import ShortcutAction
 
@@ -39,25 +40,39 @@ SENSITIVE_NAMES = frozenset(
     {
         "key",
         "pin",
+        "sig",
+        "code",
         "pass",
-        "command",
-        "commands",
+        "cmd",
         "wfsshkey",
         "wfjsonvalues",
         "wfformvalues",
     }
 )
-# Script bodies: Script (shell, AppleScript), WFJavaScript, WFSSHScript.
-# Matched as a suffix so AppIntentDescriptor and description are kept.
-SCRIPT_SUFFIX = "script"
+# Script bodies and commands: Script (shell, AppleScript), WFJavaScript,
+# WFSSHScript, scriptText, shellCommand. "script" is matched only at either
+# end, so AppIntentDescriptor and description are kept.
+SCRIPT_WORD = "script"
 NOT_SCRIPTS = ("transcript",)
+COMMAND_SUFFIXES = ("command", "commands")
+# Names that contain a sensitive part but only say how something is
+# authenticated, not the secret itself.
+NOT_SENSITIVE = frozenset({"wfsshauthenticationtype"})
+# "author" (WFArticleAuthor) contains "auth"; "authorization" must still match.
+_AUTHOR = re.compile(r"author(?!iz)")
 # Dictionary-like items store the name and the value as siblings, so the value's
 # own key ("WFValue") says nothing; the name decides.
 NAME_VALUE_PAIRS = (("WFKey", "WFValue"), ("WFDictionaryKey", "WFDictionaryValue"))
 
-_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
-_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@")
-_QUERY_PARAMETER = re.compile(r"([?&])([^=&#\s]+)=([^&#\s]*)")
+_CREDENTIAL = re.compile(r"(?i)\b(bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})")
+# Base64 credentials have a digit, padding or symbol, or mixed case. Plain words
+# ("Basic Calculator", "basic information") have none of these.
+_ENCODED = re.compile(r"[0-9=+/]|.[A-Z]")
+# User info runs to the last "@" before the path, query or fragment, so a
+# password that contains "@" is hidden whole.
+_URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s?#]+@")
+# Query and fragment parameters, such as ?api_key= or #access_token=.
+_QUERY_PARAMETER = re.compile(r"([?&#;])([^=&#;\s]+)=([^&#;\s]*)")
 
 
 def _normalized(name: str) -> str:
@@ -67,18 +82,28 @@ def _normalized(name: str) -> str:
 def is_sensitive_name(name: str) -> bool:
     """Whether a parameter key or dictionary entry name may label a secret."""
     normal = _normalized(name)
-    if not normal:
+    if not normal or normal in NOT_SENSITIVE:
         return False
-    if normal in SENSITIVE_NAMES:
+    if normal in SENSITIVE_NAMES or normal.endswith(COMMAND_SUFFIXES):
         return True
-    if normal.endswith(SCRIPT_SUFFIX) and not normal.endswith(NOT_SCRIPTS):
+    if normal.startswith(SCRIPT_WORD) or (
+        normal.endswith(SCRIPT_WORD) and not normal.endswith(NOT_SCRIPTS)
+    ):
         return True
+    normal = _AUTHOR.sub("", normal)
     return any(part in normal for part in SENSITIVE_NAME_PARTS)
+
+
+def _redact_credential(match: re.Match[str]) -> str:
+    scheme, credential = match.groups()
+    if scheme.lower() == "basic" and not _ENCODED.search(credential):
+        return match.group(0)
+    return f"{scheme} {REDACTED}"
 
 
 def _redact_query_parameter(match: re.Match[str]) -> str:
     separator, name, _ = match.groups()
-    if is_sensitive_name(name):
+    if is_sensitive_name(unquote(name)):
         return f"{separator}{name}={REDACTED}"
     return match.group(0)
 
@@ -86,7 +111,7 @@ def _redact_query_parameter(match: re.Match[str]) -> str:
 def redact_text(text: str) -> str:
     """Redact secrets recognizable by shape in free text: bearer and basic
     credentials, URL user info, and URL query parameters with sensitive names."""
-    text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
+    text = _CREDENTIAL.sub(_redact_credential, text)
     text = _URL_USERINFO.sub(lambda m: f"{m.group(1)}{REDACTED}@", text)
     return _QUERY_PARAMETER.sub(_redact_query_parameter, text)
 
@@ -110,7 +135,9 @@ def redact_parameters(value: object) -> object:
     A value is replaced when its key is sensitive, or when it is the value half
     of a dictionary item whose name is (an "Authorization" entry in a
     Dictionary action, for example). Booleans are kept, since they can't hold
-    a secret. Remaining strings go through redact_text.
+    a secret. Remaining strings go through redact_text. A token string whose
+    text changed loses its attachmentsByRange, since the variable offsets no
+    longer line up.
     """
     if isinstance(value, dict):
         mapping = {
@@ -122,16 +149,25 @@ def redact_parameters(value: object) -> object:
             if value_key in mapping
             and is_sensitive_name(_item_name(mapping.get(name_key)))
         }
-        return {
+        redacted = {
             key: REDACTED
             if not isinstance(item, bool) and (key in hidden or is_sensitive_name(key))
             else redact_parameters(item)
             for key, item in mapping.items()
         }
+        if redacted.get("string") != mapping.get("string"):
+            redacted.pop("attachmentsByRange", None)
+        return redacted
     if isinstance(value, list):
         return [redact_parameters(item) for item in cast(list[object], value)]
     if isinstance(value, str):
         return redact_text(value)
+    if isinstance(value, bytes):
+        try:
+            text = value.decode()
+        except UnicodeDecodeError:
+            return value
+        return REDACTED if redact_text(text) != text else value
     return value
 
 

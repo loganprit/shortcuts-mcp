@@ -33,10 +33,10 @@ A shortcut can do anything the Mac can, so allow only shortcuts you'd let any co
 The read tools redact action parameters that can hold credentials or code:
 
 - script bodies (shell, AppleScript, JavaScript, SSH), SSH passwords and keys, HTTP headers and request bodies;
-- any parameter or dictionary entry whose name mentions a password, passcode, secret, token, API or access key, private key, credential, cookie, session, signature or auth, or is `key`, `pass`, `pin` or `command`;
-- bearer and basic credentials, URL user info and sensitive URL query parameters in any text.
+- any parameter or dictionary entry whose name mentions a password, passcode, secret, token, API or access key, private key, credential, cookie, session, signature or auth, ends in `command`, starts or ends with `script`, or is `key`, `pass`, `pin`, `sig`, `code` or `cmd`;
+- `Bearer` and `Basic` credentials, URL user info, and URL query or fragment parameters with sensitive names, in any text.
 
-Other free text, such as a Text action that holds a bare API key, is returned as stored, so keep secrets in the Keychain or a file rather than in a shortcut.
+Other free text is returned as stored: a Text action that holds a bare API key, a token in a URL path (a Telegram bot or a Slack or Discord webhook URL), or a parameter named in a language other than English. Keep secrets in the Keychain or a file rather than in a shortcut.
 
 `run_shortcut` is annotated as destructive and open-world, and the other tools as read-only, so MCP clients that honour annotations can ask before running a shortcut.
 
