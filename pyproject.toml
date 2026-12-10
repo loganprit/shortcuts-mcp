@@ -7,7 +7,7 @@ requires-python = ">=3.10"
 authors = [{ name = "Logan Pritchett" }]
 license = { text = "MIT" }
 dependencies = [
-  "mcp>=1.0.0",
+  "mcp>=1.14.0",
   "pydantic>=2.0.0",
   "aiosqlite>=0.19.0",
 ]

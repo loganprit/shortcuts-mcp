@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from .actions import catalog as action_catalog
-from .config import get_default_timeout
+from .config import get_default_timeout, get_run_allowlist
 from .database import (
     get_all_shortcuts,
     get_shortcut_actions,
@@ -27,8 +29,27 @@ from .types import JsonValue
 
 mcp = FastMCP(name="Shortcuts MCP")
 
+READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+# A shortcut can do anything the Mac can: run scripts, send messages, call APIs.
+RUNS_SHORTCUT = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True
+)
 
-@mcp.tool()
+
+def _matches(name: str, pattern: str) -> bool:
+    """Exact, case-sensitive match, where only `*` is a wildcard."""
+    if "*" not in pattern:
+        return name == pattern
+    regex = ".*".join(re.escape(part) for part in pattern.split("*"))
+    return re.fullmatch(regex, name) is not None
+
+
+def is_runnable(name: str) -> bool:
+    """Whether SHORTCUTS_ALLOW permits running the shortcut with this name."""
+    return any(_matches(name, pattern) for pattern in get_run_allowlist())
+
+
+@mcp.tool(annotations=READ_ONLY)
 async def list_shortcuts(
     folder: str | None = None, include_actions: bool = False
 ) -> dict[str, list[dict[str, object]]]:
@@ -58,7 +79,7 @@ async def list_shortcuts(
     return {"shortcuts": shortcuts}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 async def get_shortcut(name: str, include_actions: bool = True) -> dict[str, object]:
     """Get detailed information about a specific shortcut."""
     row = await get_shortcut_by_name(name)
@@ -85,7 +106,7 @@ async def get_shortcut(name: str, include_actions: bool = True) -> dict[str, obj
     return detail.model_dump()
 
 
-@mcp.tool()
+@mcp.tool(annotations=RUNS_SHORTCUT)
 async def run_shortcut(
     name: str,
     input: object = None,
@@ -94,10 +115,18 @@ async def run_shortcut(
 ) -> dict[str, object]:
     """Execute a shortcut with optional input.
 
+    Only shortcuts whose names match the SHORTCUTS_ALLOW patterns set by the
+    server's operator can run; any other name is refused.
+
     The input parameter accepts any JSON-serializable value (str, int, float,
     bool, None, list, or dict). We use 'object' here because Pydantic's schema
     generation cannot handle the recursive JsonValue TypeAlias.
     """
+    if not is_runnable(name):
+        raise PermissionError(
+            f"Shortcut not allowed: {name}. Only shortcuts the user has allowed "
+            "can run; ask the user if this one should be."
+        )
     timeout_value = timeout if timeout is not None else get_default_timeout()
     # Cast to JsonValue for the executor functions
     input_value: JsonValue = input  # type: ignore[assignment]
@@ -128,7 +157,7 @@ async def run_shortcut(
         return RunResult(success=False, output=str(exc)).model_dump()
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 async def search_shortcuts(
     query: str, search_in: SearchIn = "name"
 ) -> dict[str, list[dict[str, object]]]:
@@ -166,7 +195,7 @@ async def search_shortcuts(
     return {"shortcuts": [item.model_dump() for item in matches.values()]}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 async def get_available_actions(
     source: ActionSource | None = None,
     category: str | None = None,
@@ -224,7 +253,7 @@ async def get_available_actions(
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY)
 async def get_folders() -> dict[str, list[dict[str, str | int]]]:
     """List shortcut folders/collections."""
     folders = await fetch_folders()
