@@ -43,6 +43,14 @@ describe("tool input schemas", () => {
     };
     expect(() => toSchema(RUN_SHORTCUT_INPUT_SCHEMA).parse(input)).not.toThrow();
   });
+
+  it("rejects nonpositive run_shortcut timeouts", () => {
+    for (const timeout of [0, -1]) {
+      expect(() =>
+        toSchema(RUN_SHORTCUT_INPUT_SCHEMA).parse({ name: "Example", timeout }),
+      ).toThrow();
+    }
+  });
 });
 
 describe("json value schema", () => {

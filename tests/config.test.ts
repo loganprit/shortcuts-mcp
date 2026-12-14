@@ -68,6 +68,13 @@ describe("config overrides", () => {
     expect(timeout).toBe(DEFAULT_TIMEOUT_SECONDS);
   });
 
+  it("falls back on nonpositive timeout values", () => {
+    for (const value of ["0", "-5"]) {
+      const timeout = withEnv("SHORTCUTS_DEFAULT_TIMEOUT", value, () => getDefaultTimeoutSeconds());
+      expect(timeout).toBe(DEFAULT_TIMEOUT_SECONDS);
+    }
+  });
+
   it("reads the log level override", () => {
     const logLevel = withEnv("SHORTCUTS_LOG_LEVEL", "DEBUG", () => getLogLevel());
     expect(logLevel).toBe("DEBUG");

@@ -25,7 +25,7 @@ export const getDbPath = (): string => {
 export const getDefaultTimeoutSeconds = (): number => {
   const rawValue = process.env.SHORTCUTS_DEFAULT_TIMEOUT ?? `${DEFAULT_TIMEOUT_SECONDS}`;
   const parsed = Number.parseInt(rawValue, 10);
-  return Number.isNaN(parsed) ? DEFAULT_TIMEOUT_SECONDS : parsed;
+  return Number.isNaN(parsed) || parsed <= 0 ? DEFAULT_TIMEOUT_SECONDS : parsed;
 };
 
 export const getLogLevel = (): string => {

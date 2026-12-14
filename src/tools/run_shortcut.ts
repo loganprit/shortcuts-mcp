@@ -30,9 +30,12 @@ export const INPUT_SCHEMA = {
   timeout: z
     .number()
     .int()
+    .positive()
     .nullable()
     .optional()
-    .describe("Seconds to wait before giving up. Defaults to SHORTCUTS_DEFAULT_TIMEOUT (30)."),
+    .describe(
+      "Seconds to wait before giving up, a positive integer. Defaults to SHORTCUTS_DEFAULT_TIMEOUT (30).",
+    ),
 } satisfies z.ZodRawShape;
 
 export type RunShortcutInput = z.infer<z.ZodObject<typeof INPUT_SCHEMA>>;
