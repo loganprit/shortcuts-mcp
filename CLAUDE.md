@@ -27,9 +27,10 @@ TypeScript MCP server for macOS Shortcuts with read-only database access and two
 - **executor.ts** - Two execution strategies:
   - `runViaApplescript()` - Synchronous execution with output capture via osascript
   - `runViaUrlScheme()` - Asynchronous execution via `shortcuts://` URL scheme with optional timeout
-- **parser.ts** - Parses binary plist blobs (shortcut action data). Extracts `WFWorkflowActions` and `WFWorkflowInputContentItemClasses`
+- **parser.ts** - Parses binary plist blobs (shortcut action data). Extracts `WFWorkflowActions` and `WFWorkflowInputContentItemClasses`, and passes every action's parameters through `redact.ts`
+- **redact.ts** - Replaces scripts, passwords, headers and other secrets in action parameters with `[redacted]`
 - **actions.ts** - Action catalog discovery from system frameworks, apps, and user's shortcut library
-- **config.ts** - Environment variable handling for `SHORTCUTS_DB_PATH`, `SHORTCUTS_DEFAULT_TIMEOUT`, `SHORTCUTS_LOG_LEVEL`
+- **config.ts** - Environment variable handling for `SHORTCUTS_DB_PATH`, `SHORTCUTS_DEFAULT_TIMEOUT`, `SHORTCUTS_LOG_LEVEL`, `SHORTCUTS_ALLOW`
 - **types.ts** - Type aliases for JSON data structures (`JsonPrimitive`, `JsonValue`). Used throughout to avoid `any` types
 - **tools/** - Individual MCP tool implementations with Zod schemas
 
@@ -43,6 +44,7 @@ TypeScript MCP server for macOS Shortcuts with read-only database access and two
 SHORTCUTS_DB_PATH="~/Library/Shortcuts/Shortcuts.sqlite"  # Database location
 SHORTCUTS_DEFAULT_TIMEOUT=30                              # run_shortcut timeout in seconds (both execution modes)
 SHORTCUTS_LOG_LEVEL="INFO"
+SHORTCUTS_ALLOW="Lights *,Morning Routine"                # Shortcuts run_shortcut may run; empty allows none
 ```
 
 ## Key Implementation Details
