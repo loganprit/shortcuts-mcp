@@ -28,6 +28,17 @@ export const getDefaultTimeoutSeconds = (): number => {
   return Number.isNaN(parsed) || parsed <= 0 ? DEFAULT_TIMEOUT_SECONDS : parsed;
 };
 
+/**
+ * Shortcut name patterns that run_shortcut may run, from SHORTCUTS_ALLOW:
+ * comma-separated names, matched exactly and case-sensitively, where `*`
+ * matches any run of characters. Unset or empty allows nothing.
+ */
+export const getRunAllowlist = (): string[] =>
+  (process.env.SHORTCUTS_ALLOW ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
 export const getLogLevel = (): string => {
   return process.env.SHORTCUTS_LOG_LEVEL ?? DEFAULT_LOG_LEVEL;
 };

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { getDefaultTimeoutSeconds } from "../config.js";
+import { getDefaultTimeoutSeconds, getRunAllowlist } from "../config.js";
 import { runViaApplescript, runViaUrlScheme } from "../executor.js";
 import type { McpToolResponse } from "../types.js";
 import { jsonValueSchema } from "./schemas.js";
@@ -13,7 +13,8 @@ export const DESCRIPTION =
   "default) it runs through the Shortcuts Events AppleScript interface and returns the shortcut's output text " +
   "and execution time; success is false when the run fails or the timeout passes, and output then holds the " +
   "error. With wait_for_result false it opens a shortcuts:// URL and returns at once: success then means only " +
-  "that the Shortcuts app accepted the request, and no output comes back.";
+  "that the Shortcuts app accepted the request, and no output comes back. Only shortcuts whose names match the " +
+  "SHORTCUTS_ALLOW patterns set by the server's operator can run; any other name is refused.";
 
 export const INPUT_SCHEMA = {
   name: z.string().describe("Exact shortcut name as shown in the Shortcuts app."),
@@ -46,7 +47,34 @@ export type RunShortcutResult = {
   execution_time_ms: number | null;
 };
 
-export const runShortcut = async (input: RunShortcutInput): Promise<McpToolResponse> => {
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Exact, case-sensitive match, where only `*` is a wildcard. */
+const matches = (name: string, pattern: string): boolean => {
+  if (!pattern.includes("*")) {
+    return name === pattern;
+  }
+  return new RegExp(`^${pattern.split("*").map(escapeRegex).join(".*")}$`, "s").test(name);
+};
+
+/** Whether SHORTCUTS_ALLOW permits running the shortcut with this name. */
+export const isRunnable = (name: string): boolean =>
+  getRunAllowlist().some((pattern) => matches(name, pattern));
+
+export type Executor = {
+  runViaApplescript: typeof runViaApplescript;
+  runViaUrlScheme: typeof runViaUrlScheme;
+};
+
+export const runShortcut = async (
+  input: RunShortcutInput,
+  executor: Executor = { runViaApplescript, runViaUrlScheme },
+): Promise<McpToolResponse> => {
+  if (!isRunnable(input.name)) {
+    const advice =
+      "Only shortcuts the user has allowed can run; ask the user if this one should be.";
+    throw new Error(`Shortcut not allowed: ${input.name}. ${advice}`);
+  }
   const timeoutValue = input.timeout ?? getDefaultTimeoutSeconds();
   const waitForResult = input.wait_for_result !== false;
 
@@ -54,7 +82,7 @@ export const runShortcut = async (input: RunShortcutInput): Promise<McpToolRespo
 
   if (waitForResult) {
     try {
-      const { output, elapsedMs, returncode } = await runViaApplescript(
+      const { output, elapsedMs, returncode } = await executor.runViaApplescript(
         input.name,
         input.input ?? null,
         timeoutValue,
@@ -74,7 +102,7 @@ export const runShortcut = async (input: RunShortcutInput): Promise<McpToolRespo
     }
   } else {
     try {
-      await runViaUrlScheme(input.name, input.input ?? null, timeoutValue);
+      await executor.runViaUrlScheme(input.name, input.input ?? null, timeoutValue);
       result = {
         success: true,
         output: null,

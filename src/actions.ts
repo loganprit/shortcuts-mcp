@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 
@@ -228,6 +229,10 @@ const scanActionsdataPaths = async (
 };
 
 const listGlobPaths = async (root: string, pattern: string): Promise<string[]> => {
+  // Only macOS has these roots; elsewhere the scan finds nothing.
+  if (!existsSync(root)) {
+    return [];
+  }
   const glob = new Glob(pattern);
   const matches: string[] = [];
   for await (const relative of glob.scan({ cwd: root, onlyFiles: true })) {

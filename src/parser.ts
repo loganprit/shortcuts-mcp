@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { parseBuffer } from "bplist-parser";
 import { parse as parseXml } from "plist";
 
+import { redactParameters } from "./redact.js";
 import type { JsonValue, ShortcutAction } from "./types.js";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -106,9 +107,12 @@ export const parseActions = (data: Uint8Array): ShortcutAction[] => {
     const rawParameters = item.WFWorkflowActionParameters;
     const parameters: Record<string, JsonValue> = {};
     if (isRecord(rawParameters)) {
+      // Redacted here so no caller (the read tools, the action search, or the
+      // library examples) sees passwords, headers or scripts.
       for (const [key, value] of Object.entries(rawParameters)) {
         parameters[String(key)] = coerceJsonValue(value);
       }
+      Object.assign(parameters, redactParameters(parameters));
     }
     actions.push({ identifier, parameters });
   }

@@ -98,7 +98,7 @@ export const createServer = (): McpServer => {
       inputSchema: RUN_SHORTCUT_INPUT_SCHEMA,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
-    runShortcut,
+    (input) => runShortcut(input),
   );
 
   return server;
