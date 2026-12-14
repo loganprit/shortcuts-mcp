@@ -1,19 +1,14 @@
 # Local tooling
 .claude/
 
-# Python
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Virtual envs
-.venv/
-
 # OS
 .DS_Store
 
 # Env files
 .env
 .env.*
+
+# TypeScript
+node_modules/
+dist/
+build/
