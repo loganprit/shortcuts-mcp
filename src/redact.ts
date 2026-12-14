@@ -59,10 +59,17 @@ const NAME_VALUE_PAIRS: Array<[string, string]> = [
   ["WFDictionaryKey", "WFDictionaryValue"],
 ];
 
-const CREDENTIAL = /\b(bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})/gi;
-// Base64 credentials have a digit, padding or symbol, or mixed case. Plain words
-// ("Basic Calculator", "basic information") have none of these.
+const CREDENTIAL = /\b(bearer|basic)\s+([A-Za-z0-9._~+/=-]+)/gi;
+// Encoded credentials have a digit, padding or symbol, or mixed case, at any
+// length ("Basic dTpw", "Bearer abc123"). Plain words ("Basic Calculator",
+// "bearer of", "Bearer Token") have none of these.
 const ENCODED = /[0-9=+/]|.[A-Z]/;
+// A plain-word bearer token this long is still taken as a credential.
+const MIN_PLAIN_BEARER = 8;
+
+const isCredential = (scheme: string, credential: string): boolean =>
+  ENCODED.test(credential) ||
+  (scheme.toLowerCase() === "bearer" && credential.length >= MIN_PLAIN_BEARER);
 // User info runs to the last "@" before the path, query or fragment, so a
 // password that contains "@" is hidden whole.
 const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^/\s?#]+@/gi;
@@ -106,9 +113,7 @@ export const isSensitiveName = (name: string): boolean => {
 export const redactText = (text: string): string =>
   text
     .replace(CREDENTIAL, (match: string, scheme: string, credential: string) =>
-      scheme.toLowerCase() === "basic" && !ENCODED.test(credential)
-        ? match
-        : `${scheme} ${REDACTED}`,
+      isCredential(scheme, credential) ? `${scheme} ${REDACTED}` : match,
     )
     .replace(URL_USERINFO, (_match: string, scheme: string) => `${scheme}${REDACTED}@`)
     .replace(QUERY_PARAMETER, (match: string, separator: string, name: string) =>
