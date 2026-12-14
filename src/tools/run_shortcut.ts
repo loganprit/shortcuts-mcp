@@ -7,11 +7,32 @@ import { jsonValueSchema } from "./schemas.js";
 
 export const TOOL_NAME = "run_shortcut";
 
+export const DESCRIPTION =
+  "Run a shortcut on this Mac by its exact name. This is the only tool here with side effects: the shortcut's " +
+  "actions run for real and can change data, send messages, or control devices. With wait_for_result true (the " +
+  "default) it runs through the Shortcuts Events AppleScript interface and returns the shortcut's output text " +
+  "and execution time; success is false when the run fails or the timeout passes, and output then holds the " +
+  "error. With wait_for_result false it opens a shortcuts:// URL and returns at once: success then means only " +
+  "that the Shortcuts app accepted the request, and no output comes back.";
+
 export const INPUT_SCHEMA = {
-  name: z.string(),
-  input: jsonValueSchema.nullable().optional(),
-  wait_for_result: z.boolean().optional(),
-  timeout: z.number().int().nullable().optional(),
+  name: z.string().describe("Exact shortcut name as shown in the Shortcuts app."),
+  input: jsonValueSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Input for the shortcut. A string is passed as-is; any other JSON value is passed as a JSON string.",
+    ),
+  wait_for_result: z
+    .boolean()
+    .optional()
+    .describe("Wait for the shortcut to finish and return its output. Default true."),
+  timeout: z
+    .number()
+    .int()
+    .nullable()
+    .optional()
+    .describe("Seconds to wait before giving up. Defaults to SHORTCUTS_DEFAULT_TIMEOUT (30)."),
 } satisfies z.ZodRawShape;
 
 export type RunShortcutInput = z.infer<z.ZodObject<typeof INPUT_SCHEMA>>;

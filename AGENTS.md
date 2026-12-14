@@ -1,28 +1,28 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `src/shortcuts_mcp/`: core library and MCP server implementation.
-  - `server.py`: MCP tool definitions and entrypoint.
-  - `database.py`: read-only access to the Shortcuts SQLite DB.
-  - `executor.py`: AppleScript + URL scheme execution helpers.
-  - `parser.py`, `models.py`, `config.py`: parsing, schemas, and config.
-- `tests/`: pytest suite (currently `tests/test_parser.py`).
+- `src/`: TypeScript MCP server on the Bun runtime.
+  - `index.ts`: stdio entrypoint; `server.ts`: tool registration.
+  - `database.ts`: read-only access to the Shortcuts SQLite DB.
+  - `executor.ts`: AppleScript + URL scheme execution helpers.
+  - `parser.ts`, `actions.ts`, `config.ts`, `types.ts`: plist parsing, action catalog, env config, shared types.
+  - `tools/`: one module per MCP tool, with its Zod input schema.
+- `tests/`: Bun test suite (`tests/*.test.ts`).
 - `README.md` / `CLAUDE.md`: usage notes and local run commands.
 
 ## Build, Test, and Development Commands
-- `uv run shortcuts-mcp`: run the MCP server locally.
-- `uv run pytest`: execute the test suite.
-- `scripts/ci.sh`: run after code changes to ensure tests, lint, and typing pass.
+- `bun run src/index.ts`: run the MCP server locally.
+- `bun test`: execute the test suite.
+- `scripts/ci.sh`: run after code changes to ensure tests, typecheck, lint, and formatting pass.
 
 ## Coding Style & Naming Conventions
-- Python 3.10+ with type hints and async/await patterns.
-- PEP 8 formatting: 4-space indentation, snake_case for functions/variables, PascalCase for classes.
-- Avoid `Any` in type hints; prefer concrete types or `object` when needed.
-- Keep public tool functions small; delegate logic to `database.py`, `executor.py`, and `parser.py`.
+- TypeScript in strict mode (`tsc`), ES modules, formatted and linted with Biome.
+- Avoid `any`; use the `JsonValue` types in `src/types.ts`, or `unknown`, when needed.
+- Keep tool handlers small; delegate logic to `database.ts`, `executor.ts`, and `parser.ts`.
 
 ## Testing Guidelines
-- Framework: `pytest` with `pytest-asyncio` for async tests.
-- Name tests `tests/test_*.py` with functions `test_*`.
+- Framework: `bun:test`.
+- Name tests `tests/<module>.test.ts`.
 - Prefer fast, deterministic unit tests; avoid requiring live Shortcuts data unless explicitly intended.
 
 ## Commit & Pull Request Guidelines
@@ -35,53 +35,6 @@
 - Optional env vars: `SHORTCUTS_DEFAULT_TIMEOUT` (seconds), `SHORTCUTS_LOG_LEVEL`.
 - macOS-specific project due to AppleScript/Shortcuts integration.
 
-## Ralph Wiggum Loop Operations
+## Keep going
 
-When operating within the Ralph loop:
-
-### Iteration Discipline
-- Complete ONE task per iteration
-- Always read IMPLEMENTATION_PLAN.md first
-- Update IMPLEMENTATION_PLAN.md before finishing
-- Run full validation via scripts/ci.sh
-
-### Plan Updates
-- Mark completed tasks with [x]
-- Document bugs immediately with priority
-- Set STATUS: COMPLETE when all tasks done
-
-### Validation Flow
-1. Implement code changes
-2. Run `scripts/ci.sh` (pytest + basedpyright + ruff)
-3. Fix any failures before completing iteration
-
-## btca
-
-When you need up-to-date information about technologies used in this project, use btca to query source repositories directly.
-
-**Available resources**: zod, typescript, bun, modelContextProtocol, pydantic, biome, pytest, gemini
-
-### Usage
-
-```bash
-btca ask -r <resource> -q "<question>"
-```
-
-Use multiple `-r` flags to query multiple resources at once:
-
-```bash
-btca ask -r zod -r typescript -q "How do I use Zod with TypeScript for runtime validation?"
-```
-
-### Examples
-
-```bash
-# Query MCP Python SDK for implementation details
-btca ask -r modelContextProtocol -q "How do I create a custom MCP tool with async handlers?"
-
-# Query Gemini CLI for troubleshooting terminal output
-btca ask -r gemini -q "Why aren't agent responses showing in terminal output?"
-
-# Query multiple testing frameworks
-btca ask -r pytest -r pydantic -q "How to validate async test fixtures with Pydantic models?"
-```
+Before you stop, ask yourself: "Is there a next step the user would want me to take?" If so, keep going until the requested work is complete. Stay within the user's authorized scope and pause when required approval or missing information blocks the next step.

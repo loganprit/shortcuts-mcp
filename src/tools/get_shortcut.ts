@@ -6,9 +6,17 @@ import type { McpToolResponse, ShortcutDetail } from "../types.js";
 
 export const TOOL_NAME = "get_shortcut";
 
+export const DESCRIPTION =
+  "Get one shortcut by its exact name, with its parsed actions (each an identifier plus its parameters) and the " +
+  "input content types it accepts. The name match is exact and case-sensitive, and the call errors when no " +
+  "shortcut has that name, so use search_shortcuts first when you know only part of it. Read-only.";
+
 export const INPUT_SCHEMA = {
-  name: z.string(),
-  include_actions: z.boolean().optional(),
+  name: z.string().describe("Exact shortcut name as shown in the Shortcuts app."),
+  include_actions: z
+    .boolean()
+    .optional()
+    .describe("Return actions and input_types. Default true; set false for metadata only."),
 } satisfies z.ZodRawShape;
 
 export type GetShortcutInput = z.infer<z.ZodObject<typeof INPUT_SCHEMA>>;

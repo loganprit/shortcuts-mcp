@@ -6,9 +6,19 @@ import type { McpToolResponse, ShortcutMetadata } from "../types.js";
 
 export const TOOL_NAME = "search_shortcuts";
 
+export const DESCRIPTION =
+  "Find shortcuts whose name, actions, or both contain the query text. Name search is a case-insensitive " +
+  "substring match in the database and is fast. Action search parses every shortcut and matches the query, " +
+  "case-insensitively, against action identifiers and their parameter values, so it is slower and finds text " +
+  "typed inside actions. Returns the same metadata as list_shortcuts, one entry per shortcut name, without " +
+  "actions. Read-only.";
+
 export const INPUT_SCHEMA = {
-  query: z.string(),
-  search_in: z.enum(["name", "actions", "both"]).optional(),
+  query: z.string().describe("Text to look for."),
+  search_in: z
+    .enum(["name", "actions", "both"])
+    .optional()
+    .describe("Where to search: name (default), actions, or both."),
 } satisfies z.ZodRawShape;
 
 export type SearchShortcutsInput = z.infer<z.ZodObject<typeof INPUT_SCHEMA>>;

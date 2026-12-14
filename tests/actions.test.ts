@@ -1,11 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  deriveCategory,
-  mergeAction,
-  parseActionsdataPayload,
-  parseCuratedPayload,
-} from "../src/actions.js";
+import { deriveCategory, mergeAction, parseActionsdataPayload } from "../src/actions.js";
 
 import type { ActionInfo } from "../src/types.js";
 
@@ -102,33 +97,6 @@ describe("actions catalog parsing", () => {
     expect(actions[0]?.parameters[4]?.value_type).toBe("MyType");
     expect(actions[0]?.parameters[5]?.value_type).toBe("some.id");
     expect(actions[0]?.parameters[6]?.value_type).toBe("unknown");
-  });
-
-  it("parses curated payloads", () => {
-    const payload = {
-      actions: {
-        "is.workflow.actions.comment": {
-          title: "Comment",
-          description: "Add a comment",
-          category: "is.workflow.actions",
-          parameters: [
-            {
-              name: "WFCommentActionText",
-              title: "Text",
-              value_type: "string",
-              is_optional: false,
-              description: "Comment text",
-            },
-          ],
-        },
-      },
-    };
-
-    const actions = parseCuratedPayload(payload);
-    expect(actions).toHaveLength(1);
-    expect(actions[0]?.source).toBe("curated");
-    expect(actions[0]?.category).toBe("is.workflow.actions");
-    expect(actions[0]?.parameters[0]?.name).toBe("WFCommentActionText");
   });
 
   it("derives categories from identifiers", () => {

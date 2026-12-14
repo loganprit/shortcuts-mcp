@@ -25,7 +25,7 @@ TypeScript MCP server for macOS Shortcuts with read-only database access and two
 - **server.ts** - MCP server setup using `@modelcontextprotocol/sdk`. Registers all tools
 - **database.ts** - SQLite queries via `bun:sqlite`. Read-only connection to `~/Library/Shortcuts/Shortcuts.sqlite`. Handles Cocoa epoch timestamps and UUID normalization
 - **executor.ts** - Two execution strategies:
-  - `runViaAppleScript()` - Synchronous execution with output capture via osascript
+  - `runViaApplescript()` - Synchronous execution with output capture via osascript
   - `runViaUrlScheme()` - Asynchronous execution via `shortcuts://` URL scheme with optional timeout
 - **parser.ts** - Parses binary plist blobs (shortcut action data). Extracts `WFWorkflowActions` and `WFWorkflowInputContentItemClasses`
 - **actions.ts** - Action catalog discovery from system frameworks, apps, and user's shortcut library
@@ -41,7 +41,7 @@ TypeScript MCP server for macOS Shortcuts with read-only database access and two
 
 ```bash
 SHORTCUTS_DB_PATH="~/Library/Shortcuts/Shortcuts.sqlite"  # Database location
-SHORTCUTS_DEFAULT_TIMEOUT=30                              # AppleScript timeout in seconds
+SHORTCUTS_DEFAULT_TIMEOUT=30                              # run_shortcut timeout in seconds (both execution modes)
 SHORTCUTS_LOG_LEVEL="INFO"
 ```
 
@@ -51,37 +51,7 @@ SHORTCUTS_LOG_LEVEL="INFO"
 - Cocoa epoch (2001-01-01) used for timestamp conversion in database.ts
 - Shortcut UUIDs may be stored as 16-byte blobs or strings; `normalizeUuid()` handles both
 - Action data stored as binary plist in `ZSHORTCUTACTIONS.ZDATA` column
+- Folder membership has no join table: each `ZCOLLECTION` row stores a plist array of shortcut workflow IDs in `ZLASTREMOTESHORTCUTORDERINGDATA`
 - Plist parsing handles two formats: direct list of actions OR dict-wrapped with `WFWorkflowActions` key
 - Type checking uses strict mode via `tsc`
 - Tool handlers must return `{ content: [{ type: "text", text: JSON.stringify(...) }] }` format per MCP SDK
-
-## btca
-
-When you need up-to-date information about technologies used in this project, use btca to query source repositories directly.
-
-**Available resources**: zod, typescript, bun, modelContextProtocol, biome
-
-### Usage
-
-```bash
-btca ask -r <resource> -q "<question>"
-```
-
-Use multiple `-r` flags to query multiple resources at once:
-
-```bash
-btca ask -r zod -r typescript -q "How do I use Zod with TypeScript for runtime validation?"
-```
-
-### Examples
-
-```bash
-# Query MCP TypeScript SDK for implementation details
-btca ask -r modelContextProtocol -q "How do I create a custom MCP tool with Zod schemas?"
-
-# Query Bun for runtime-specific features
-btca ask -r bun -q "How do I use bun:sqlite for read-only database access?"
-
-# Query Biome for linting configuration
-btca ask -r biome -q "How do I configure Biome for TypeScript strict mode?"
-```

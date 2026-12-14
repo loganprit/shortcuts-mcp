@@ -4,6 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { build as buildPlist } from "plist";
+
 import {
   getAllShortcuts,
   getFolders,
@@ -63,7 +65,8 @@ const setupDatabase = async (): Promise<{
     db.run(`
       CREATE TABLE ZCOLLECTION (
         ZIDENTIFIER TEXT,
-        ZTEMPORARYSYNCFOLDERNAME TEXT
+        ZTEMPORARYSYNCFOLDERNAME TEXT,
+        ZLASTREMOTESHORTCUTORDERINGDATA BLOB
       );
     `);
 
@@ -75,7 +78,8 @@ const setupDatabase = async (): Promise<{
           (Z_PK, ZNAME, ZACTIONCOUNT, ZMODIFICATIONDATE, ZWORKFLOWID)
         VALUES
           (1, 'Alpha', 4, 0, ?),
-          (2, 'beta', 2, 86400, NULL)
+          (2, 'beta', 2, 86400, NULL),
+          (3, 'Gamma', 1, 0, 'AAAAAAAA-0000-0000-0000-000000000003')
       `,
       [uuidBytes],
     );
@@ -90,9 +94,19 @@ const setupDatabase = async (): Promise<{
 
     db.run(
       `
-        INSERT INTO ZCOLLECTION (ZIDENTIFIER, ZTEMPORARYSYNCFOLDERNAME)
-        VALUES ('Root', NULL), ('ShareSheet', 'Share Sheet')
+        INSERT INTO ZCOLLECTION
+          (ZIDENTIFIER, ZTEMPORARYSYNCFOLDERNAME, ZLASTREMOTESHORTCUTORDERINGDATA)
+        VALUES ('Root', NULL, NULL), ('5182EE50', 'Share Sheet', ?)
       `,
+      [
+        new TextEncoder().encode(
+          buildPlist([
+            "00112233-4455-6677-8899-AABBCCDDEEFF",
+            "aaaaaaaa-0000-0000-0000-000000000003",
+            "DELETED0-0000-0000-0000-000000000000",
+          ]),
+        ),
+      ],
     );
   } finally {
     db.close();
@@ -113,7 +127,7 @@ describe("database access", () => {
     try {
       const shortcuts = await withEnv("SHORTCUTS_DB_PATH", dbPath, () => getAllShortcuts());
 
-      expect(shortcuts).toHaveLength(2);
+      expect(shortcuts).toHaveLength(3);
       expect(shortcuts[0]?.name).toBe("Alpha");
       expect(shortcuts[1]?.name).toBe("beta");
       expect(shortcuts[0]?.modifiedAt).toBe("2001-01-01T00:00:00+00:00");
@@ -163,8 +177,26 @@ describe("database access", () => {
       const folders = await withEnv("SHORTCUTS_DB_PATH", dbPath, () => getFolders());
       expect(folders).toEqual([
         { name: "Root", shortcutCount: 0 },
-        { name: "Share Sheet", shortcutCount: 0 },
+        { name: "Share Sheet", shortcutCount: 2 },
       ]);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("filters shortcuts by folder", async () => {
+    const { dbPath, cleanup } = await setupDatabase();
+
+    try {
+      const shortcuts = await withEnv("SHORTCUTS_DB_PATH", dbPath, () =>
+        getAllShortcuts("share sheet"),
+      );
+      expect(shortcuts.map((row) => row.name)).toEqual(["Alpha", "Gamma"]);
+      expect(shortcuts.every((row) => row.folder === "Share Sheet")).toBe(true);
+
+      await expect(
+        withEnv("SHORTCUTS_DB_PATH", dbPath, () => getAllShortcuts("Missing")),
+      ).rejects.toThrow("Folder not found: Missing");
     } finally {
       await cleanup();
     }

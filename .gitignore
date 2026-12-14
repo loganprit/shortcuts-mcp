@@ -1,17 +1,5 @@
 # Local tooling
 .claude/
-.btca/
-
-# Python
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.uv-cache/
-
-# Virtual envs
-.venv/
 
 # OS
 .DS_Store

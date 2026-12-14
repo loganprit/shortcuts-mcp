@@ -34,7 +34,7 @@ export type ShortcutDetail = {
   input_types: string[] | null;
 };
 
-export type ActionSource = "system" | "apps" | "library" | "curated";
+export type ActionSource = "system" | "apps" | "library";
 
 export type ActionParameter = {
   name: string;

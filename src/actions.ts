@@ -155,31 +155,6 @@ const parseActionsdataParameters = (value: unknown): ActionParameter[] => {
   return parameters;
 };
 
-const parseCuratedParameters = (value: unknown): ActionParameter[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const parameters: ActionParameter[] = [];
-  for (const item of value) {
-    const itemMap = asRecord(item);
-    if (!itemMap) {
-      continue;
-    }
-    const name = safeText(itemMap.name);
-    if (!name) {
-      continue;
-    }
-    parameters.push({
-      name,
-      title: safeText(itemMap.title),
-      value_type: safeText(itemMap.value_type) ?? "unknown",
-      is_optional: Boolean(itemMap.is_optional ?? false),
-      description: safeText(itemMap.description),
-    });
-  }
-  return parameters;
-};
-
 const parseActionsdataEntry = (
   fallbackIdentifier: string,
   entry: Record<string, unknown>,
@@ -230,32 +205,6 @@ export const parseActionsdataPayload = (
     }
   }
   return parsed;
-};
-
-export const parseCuratedPayload = (payload: Record<string, unknown>): ActionInfo[] => {
-  const actionsData = asRecord(payload.actions);
-  const curatedActions = actionsData ?? payload;
-  const actions: ActionInfo[] = [];
-  for (const [identifier, entry] of Object.entries(curatedActions)) {
-    const entryMap = asRecord(entry);
-    if (!entryMap) {
-      continue;
-    }
-    const parameters = parseCuratedParameters(entryMap.parameters);
-    const category = safeText(entryMap.category) ?? deriveCategory(identifier, null);
-    actions.push({
-      identifier,
-      source: "curated",
-      title: safeText(entryMap.title),
-      description: safeText(entryMap.description),
-      category,
-      parameters,
-      platform_availability: null,
-      usage_count: 0,
-      example_params: null,
-    });
-  }
-  return actions;
 };
 
 const scanActionsdataPaths = async (
@@ -345,10 +294,9 @@ export class ActionCatalog {
     const systemActions = await this.scanSystemActions();
     const appActions = await this.scanAppActions();
     const libraryActions = await this.scanLibraryActions();
-    const curatedActions = await this.getCuratedActions();
 
     const merged: Record<string, ActionInfo> = {};
-    for (const action of [...systemActions, ...appActions, ...curatedActions]) {
+    for (const action of [...systemActions, ...appActions]) {
       merged[action.identifier] = action;
     }
 
@@ -417,25 +365,6 @@ export class ActionCatalog {
     }
 
     return actions;
-  }
-
-  private async getCuratedActions(): Promise<ActionInfo[]> {
-    const curatedPath = new URL("../shortcuts_mcp/data/curated_actions.json", import.meta.url);
-    try {
-      const file = Bun.file(curatedPath);
-      const exists = await file.exists();
-      if (!exists) {
-        return [];
-      }
-      const payload = (await file.json()) as unknown;
-      const payloadMap = asRecord(payload);
-      if (!payloadMap) {
-        return [];
-      }
-      return parseCuratedPayload(payloadMap);
-    } catch {
-      return [];
-    }
   }
 }
 

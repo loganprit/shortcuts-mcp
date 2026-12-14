@@ -131,6 +131,14 @@ export const parseInputTypes = (data: Uint8Array): string[] | null => {
   return null;
 };
 
+export const parseStringList = (data: Uint8Array): string[] => {
+  const plist = decodePlist(data);
+  if (!Array.isArray(plist)) {
+    return [];
+  }
+  return plist.filter((item): item is string => typeof item === "string");
+};
+
 export const actionTypes = (actions: ShortcutAction[]): string[] => {
   const seen = new Set<string>();
   const ordered: string[] = [];

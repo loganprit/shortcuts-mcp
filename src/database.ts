@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 
 import { getDbPath } from "./config.js";
+import { parseStringList } from "./parser.js";
 
 const COCOA_EPOCH_MS = Date.UTC(2001, 0, 1, 0, 0, 0, 0);
 
@@ -103,6 +104,50 @@ const asNumberOrNull = (value: unknown): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
+const toBytes = (value: unknown): Uint8Array | null => {
+  if (value instanceof Uint8Array) {
+    return value;
+  }
+  if (value instanceof ArrayBuffer) {
+    return new Uint8Array(value);
+  }
+  if (typeof value === "string") {
+    return new TextEncoder().encode(value);
+  }
+  return null;
+};
+
+type CollectionRow = {
+  name: string;
+  shortcutIds: Set<string>;
+};
+
+// A folder's members are stored as a plist array of shortcut workflow IDs in
+// ZLASTREMOTESHORTCUTORDERINGDATA; there is no join table.
+const readCollections = (db: Database): CollectionRow[] => {
+  const rows = db
+    .query(`
+      SELECT
+        COALESCE(ZTEMPORARYSYNCFOLDERNAME, ZIDENTIFIER) AS name,
+        ZLASTREMOTESHORTCUTORDERINGDATA AS ordering
+      FROM ZCOLLECTION
+      WHERE ZIDENTIFIER IS NOT NULL
+      ORDER BY name COLLATE NOCASE
+    `)
+    .all() as Array<Record<string, unknown>>;
+
+  const collections: CollectionRow[] = [];
+  for (const row of rows) {
+    if (typeof row.name !== "string" || row.name.length === 0) {
+      continue;
+    }
+    const bytes = toBytes(row.ordering);
+    const ids = bytes ? parseStringList(bytes) : [];
+    collections.push({ name: row.name, shortcutIds: new Set(ids.map((id) => id.toUpperCase())) });
+  }
+  return collections;
+};
+
 export const getAllShortcuts = async (folder: string | null = null): Promise<ShortcutRow[]> => {
   const query = `
     SELECT
@@ -119,14 +164,30 @@ export const getAllShortcuts = async (folder: string | null = null): Promise<Sho
   const db = connect();
   try {
     const rows = db.query(query).all() as Array<Record<string, unknown>>;
-    return rows.map((row) => ({
+    const shortcuts: ShortcutRow[] = rows.map((row) => ({
       pk: Number(row.pk ?? 0),
       name: requireString(row.name, "name"),
       actionCount: asNumberOrNull(row.action_count),
       modifiedAt: convertCocoaDate(row.modified_at),
       workflowId: normalizeUuid(row.workflow_id),
-      folder: folder ?? null,
+      folder: null,
     }));
+
+    if (folder === null) {
+      return shortcuts;
+    }
+
+    const wanted = folder.toLowerCase();
+    const collection = readCollections(db).find((item) => item.name.toLowerCase() === wanted);
+    if (!collection) {
+      throw new Error(`Folder not found: ${folder}`);
+    }
+    return shortcuts
+      .filter(
+        (row) =>
+          row.workflowId !== null && collection.shortcutIds.has(row.workflowId.toUpperCase()),
+      )
+      .map((row) => ({ ...row, folder: collection.name }));
   } finally {
     db.close();
   }
@@ -180,44 +241,35 @@ export const getShortcutActions = async (shortcutPk: number): Promise<Uint8Array
       return null;
     }
 
-    const data = row.data;
-    if (data instanceof Uint8Array) {
-      return data;
-    }
-    if (data instanceof ArrayBuffer) {
-      return new Uint8Array(data);
-    }
-    if (typeof data === "string") {
-      return new TextEncoder().encode(data);
-    }
-
-    return null;
+    return toBytes(row.data);
   } finally {
     db.close();
   }
 };
 
 export const getFolders = async (): Promise<FolderRow[]> => {
-  const query = `
-    SELECT
-      COALESCE(ZTEMPORARYSYNCFOLDERNAME, ZIDENTIFIER) AS name
-    FROM ZCOLLECTION
-    WHERE ZIDENTIFIER IS NOT NULL
-    ORDER BY name COLLATE NOCASE
-  `;
-
   const db = connect();
   try {
-    const rows = db.query(query).all() as Array<Record<string, unknown>>;
-    return rows
-      .map((row) => {
-        const name = row.name;
-        if (typeof name !== "string" || name.length === 0) {
-          return null;
+    const workflowRows = db
+      .query("SELECT ZWORKFLOWID AS workflow_id FROM ZSHORTCUT WHERE ZNAME IS NOT NULL")
+      .all() as Array<Record<string, unknown>>;
+    const existing = new Set<string>();
+    for (const row of workflowRows) {
+      const id = normalizeUuid(row.workflow_id);
+      if (id !== null) {
+        existing.add(id.toUpperCase());
+      }
+    }
+
+    return readCollections(db).map((collection) => {
+      let shortcutCount = 0;
+      for (const id of collection.shortcutIds) {
+        if (existing.has(id)) {
+          shortcutCount += 1;
         }
-        return { name, shortcutCount: 0 };
-      })
-      .filter((row): row is FolderRow => row !== null);
+      }
+      return { name: collection.name, shortcutCount };
+    });
   } finally {
     db.close();
   }

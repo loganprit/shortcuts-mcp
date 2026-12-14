@@ -17,7 +17,7 @@ Built with [Bun](https://bun.sh) and the [MCP TypeScript SDK](https://github.com
 bun install
 
 # Run the server (stdio transport)
-bun run src/ts/index.ts
+bun run src/index.ts
 ```
 
 ## MCP Tools
@@ -59,7 +59,7 @@ Add to your Claude Code MCP settings:
   "mcpServers": {
     "shortcuts": {
       "command": "bun",
-      "args": ["run", "/path/to/shortcuts-mcp/src/ts/index.ts"]
+      "args": ["run", "/path/to/shortcuts-mcp/src/index.ts"]
     }
   }
 }
@@ -84,7 +84,7 @@ bun run format
 ## Architecture
 
 ```
-src/ts/
+src/
 ├── index.ts          # Entrypoint (stdio transport)
 ├── server.ts         # MCP server setup
 ├── database.ts       # SQLite queries (read-only)
